@@ -72,7 +72,9 @@ the GitHub API, so a new public project cannot stay off the page unnoticed.
    goes. `lang` is `null` for English and an ISO code — `"fr"` — for anything else, which
    prints the tag on the card. `action` is `Play`, `Open` or `View`; since the card has no
    button, the word only shapes the link's accessible name — *"Deep Peace — open the app"*.
-   `lastmod` goes into `sitemap.xml`; use the repository's last push date. An optional
+   `lastmod` goes into `sitemap.xml`; use the UTC date of the latest commit on the
+   repository's default branch, and raise `site.lastmod` to it when it is the newest date in
+   the file. `tools/check.py --fresh` fails when a card falls behind. An optional
    `install` object adds a copyable command to the card:
 
    ```json
@@ -102,19 +104,22 @@ grows past what will fit.
 
 ## The checks
 
-`tools/check.py` is three checks, all on by default, each also runnable alone. Standard
+`tools/check.py` is four checks, all on by default, each also runnable alone. Standard
 library only — no npm, no pip.
 
 | Flag | What fails the build |
 | --- | --- |
 | `--sync` | `index.html` or `sitemap.xml` no longer matches `projects.json`, with a diff of what `tools/site.py build` would write |
 | `--repos` | a public, non-fork, non-archived `fschmutz` repository with Pages enabled has no card and no entry in `inclusion.omissions`; or a card points at a repository that is a fork or does not exist |
+| `--fresh` | a card's `lastmod` is older than the UTC date of the latest commit on its repository's default branch |
 | `--links` | a link on `index.html` or `404.html` does not answer `200`, or a relative reference points at a file that is not in the repository |
 
 Rate limits are not failures: a `403`, `429` or `503`, or a host that never answers, is
 reported as a warning and the check carries on. `GITHUB_TOKEN` is used for the API calls
-when it is set. The link check reads the **published** site, so a brand-new path 404s until
-the pull request merges.
+when it is set; the freshness check also treats any other API error as a warning, so only
+a card that is really behind fails it. `python3 -m unittest discover -s tools -p 'test_*.py'`
+runs its planted cases with the API stubbed. The link check reads the **published** site,
+so a brand-new path 404s until the pull request merges.
 
 `tools/flow-check.mjs` is the part CSS cannot prove: it drives Chromium over the cards and
 asserts that a click on an empty corner and a click on the thumbnail both open the
@@ -194,7 +199,8 @@ python3 -m http.server 8000     # then open http://localhost:8000/
 | `assets/thumbs/*.svg` | One thumbnail per card, inlined at build time |
 | `assets/og.svg`, `assets/og.png` | The social card and its source |
 | `tools/site.py` | `build` / `check` the generated regions and `sitemap.xml` |
-| `tools/check.py` | Sync, repository coverage and link checks |
+| `tools/check.py` | Sync, repository coverage, freshness and link checks |
+| `tools/test_check.py` | Planted cases for the freshness check, no network |
 | `tools/flow-check.mjs` | Browser check of the card interactions |
 | `tools/make-og.py` | Redraws the social card |
 | `docs/screenshots/` | Committed screenshots at 320 px and 1280 px, light and dark |
