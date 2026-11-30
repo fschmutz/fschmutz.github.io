@@ -1,9 +1,10 @@
 name: checks
 
-# Three things can quietly rot here: a new public project never reaches the
-# page, a link that used to work stops working, and a stacking-context change
-# breaks the card's stretched link. All are caught on every pull request, and
-# again every Monday because the second one happens on its own.
+# Four things can quietly rot here: a new public project never reaches the
+# page, a card's lastmod falls behind its repository, a link that used to work
+# stops working, and a stacking-context change breaks the card's stretched
+# link. All are caught on every pull request, and again every Monday because
+# the second and third happen on their own.
 on:
   pull_request:
   push:
@@ -40,6 +41,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/check.py --repos
+
+      # A project repository moves on its own, so this one can go red on a
+      # Monday with no change here. Read-only public API; GitHub errors and
+      # rate limits only warn.
+      - name: No card's lastmod is older than its repository's latest commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/check.py --fresh
+
+      - name: Check script unit tests
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
 
       - name: Every link answers 200
         run: python3 tools/check.py --links

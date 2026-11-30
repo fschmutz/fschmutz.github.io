@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when the page stops telling the truth.
 
-Three independent checks, all on by default:
+Four independent checks, all on by default:
 
   --sync    index.html, sitemap.xml and the JSON-LD still match projects.json
   --repos   every public, non-fork fschmutz repository with GitHub Pages
@@ -9,6 +9,8 @@ Three independent checks, all on by default:
             inclusion.omissions with a reason
   --links   every link the page points at answers 200, and every relative
             asset it references exists in the repository
+  --fresh   no card's lastmod is older than the UTC date of the latest commit
+            on its repository's default branch
 
 Standard library only. GITHUB_TOKEN, when set, is used for the API calls so a
 busy runner does not hit the unauthenticated rate limit; the checks degrade to
@@ -148,6 +150,47 @@ def check_repos(report: Report, token: str | None) -> None:
             report.warn(f"{repo['name']} is archived on GitHub but still has a card")
 
 
+# --------------------------------------------------------------------------- fresh
+
+
+def latest_commit_date(owner: str, repo: str, token: str | None, fetcher=None):
+    """Return (YYYY-MM-DD, None) for the newest default-branch commit, or (None, why)."""
+    fetcher = fetcher or fetch
+    # No sha parameter: the commits endpoint lists the default branch.
+    status, body = fetcher(f"https://api.github.com/repos/{owner}/{repo}/commits?per_page=1", token=token)
+    if status != 200:
+        return None, "no answer" if status is None else f"HTTP {status}"
+    try:
+        date = json.loads(body)[0]["commit"]["committer"]["date"]
+    except (ValueError, LookupError, TypeError):
+        return None, "an unreadable commit list"
+    # Committer dates come back in UTC ("…Z"), so the first ten characters are
+    # the UTC calendar date, the same YYYY-MM-DD form projects.json uses.
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T.*", str(date)):
+        return None, f"an unexpected date {date!r}"
+    return date[:10], None
+
+
+def check_fresh(report: Report, token: str | None, data: dict | None = None, fetcher=None) -> None:
+    print("fresh — each card's lastmod against its repository's latest commit")
+    data = data or json.loads(DATA.read_text(encoding="utf-8"))
+    owner = data["site"]["owner"]
+    for item in (item for group in data["groups"] for item in group["items"]):
+        repo, lastmod = item["repo"], item["lastmod"]
+        latest, why = latest_commit_date(owner, repo, token, fetcher)
+        if latest is None:
+            # An API problem says nothing about the card, so it never fails the job.
+            report.warn(f"{item['slug']}: GitHub gave {why} for {owner}/{repo}; freshness not checked")
+        elif lastmod < latest:
+            report.fail(
+                f"{item['slug']}: lastmod {lastmod} is older than the latest commit on {owner}/{repo} ({latest}). "
+                f"Set it to {latest} in projects.json, bump site.lastmod if it is now the newest, "
+                f"then run `python3 tools/site.py build`."
+            )
+        else:
+            report.ok(f"{item['slug']} lastmod {lastmod}, latest commit {latest}")
+
+
 # --------------------------------------------------------------------------- links
 
 
@@ -207,14 +250,17 @@ def main() -> int:
     parser.add_argument("--sync", action="store_true")
     parser.add_argument("--repos", action="store_true")
     parser.add_argument("--links", action="store_true")
+    parser.add_argument("--fresh", action="store_true")
     args = parser.parse_args()
-    everything = not (args.sync or args.repos or args.links)
+    everything = not (args.sync or args.repos or args.links or args.fresh)
 
     report = Report()
     if everything or args.sync:
         check_sync(report)
     if everything or args.repos:
         check_repos(report, os.environ.get("GITHUB_TOKEN") or None)
+    if everything or args.fresh:
+        check_fresh(report, os.environ.get("GITHUB_TOKEN") or None)
     if everything or args.links:
         check_links(report)
 
