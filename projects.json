@@ -2,7 +2,7 @@
   "site": {
     "origin": "https://fschmutz.github.io",
     "owner": "fschmutz",
-    "lastmod": "2026-11-22"
+    "lastmod": "2026-12-05"
   },
   "inclusion": {
     "rule": "A card exists for every public repository owned by fschmutz that is not a fork, not archived, and has something a visitor can actually use: a GitHub Pages site, a downloadable artefact, or a single self-contained file. Forks are never listed, however much they are used, because the work is someone else's. A repository that only supports another card — a Homebrew tap, a release channel — is folded into that card instead of getting one of its own. tools/check.py enforces the Pages half of this rule and reads the omissions list below for the rest.",
@@ -175,7 +175,7 @@
           "action": "Open",
           "url": "https://fschmutz.github.io/claude-usage-panel/",
           "source": "https://github.com/fschmutz/claude-usage-panel",
-          "lastmod": "2026-11-22",
+          "lastmod": "2026-12-05",
           "install": {
             "label": "Install on macOS",
             "command": "brew install --cask fschmutz/tap/claude-usage-panel",
