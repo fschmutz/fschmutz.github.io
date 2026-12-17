@@ -3,25 +3,25 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://fschmutz.github.io/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://fschmutz.github.io/CALCUL-FLASH/</loc>
-    <lastmod>2026-09-24</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://fschmutz.github.io/PHYSIQUE-FLASH/</loc>
-    <lastmod>2026-10-04</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://fschmutz.github.io/ENGLISH-FLASH/</loc>
-    <lastmod>2026-11-14</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -39,13 +39,13 @@
   </url>
   <url>
     <loc>https://fschmutz.github.io/ARCADE-GAMES/</loc>
-    <lastmod>2026-11-09</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://fschmutz.github.io/DEEP-PEACE/</loc>
-    <lastmod>2026-11-07</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -57,7 +57,7 @@
   </url>
   <url>
     <loc>https://fschmutz.github.io/CLAUDE-USAGE-PANEL/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

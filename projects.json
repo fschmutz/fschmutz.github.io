@@ -2,7 +2,7 @@
   "site": {
     "origin": "https://fschmutz.github.io",
     "owner": "fschmutz",
-    "lastmod": "2026-12-05"
+    "lastmod": "2026-12-17"
   },
   "inclusion": {
     "rule": "A card exists for every public repository owned by fschmutz that is not a fork, not archived, and has something a visitor can actually use: a GitHub Pages site, a downloadable artefact, or a single self-contained file. Forks are never listed, however much they are used, because the work is someone else's. A repository that only supports another card — a Homebrew tap, a release channel — is folded into that card instead of getting one of its own. tools/check.py enforces the Pages half of this rule and reads the omissions list below for the rest.",
@@ -53,7 +53,7 @@
           "action": "Play",
           "url": "https://fschmutz.github.io/CALCUL-FLASH/",
           "source": "https://github.com/fschmutz/CALCUL-FLASH",
-          "lastmod": "2026-09-24"
+          "lastmod": "2026-12-17"
         },
         {
           "slug": "physique-flash",
@@ -65,7 +65,7 @@
           "action": "Play",
           "url": "https://fschmutz.github.io/PHYSIQUE-FLASH/",
           "source": "https://github.com/fschmutz/PHYSIQUE-FLASH",
-          "lastmod": "2026-10-04"
+          "lastmod": "2026-12-17"
         },
         {
           "slug": "english-flash",
@@ -77,7 +77,7 @@
           "action": "Play",
           "url": "https://fschmutz.github.io/ENGLISH-FLASH/",
           "source": "https://github.com/fschmutz/ENGLISH-FLASH",
-          "lastmod": "2026-11-14"
+          "lastmod": "2026-12-17"
         },
         {
           "slug": "shortcut-flash",
@@ -120,7 +120,7 @@
           "action": "Play",
           "url": "https://fschmutz.github.io/ARCADE-GAMES/",
           "source": "https://github.com/fschmutz/ARCADE-GAMES",
-          "lastmod": "2026-11-09"
+          "lastmod": "2026-12-17"
         },
         {
           "slug": "founder-bot-meme",
@@ -151,7 +151,7 @@
           "action": "Open",
           "url": "https://fschmutz.github.io/DEEP-PEACE/",
           "source": "https://github.com/fschmutz/DEEP-PEACE",
-          "lastmod": "2026-11-07"
+          "lastmod": "2026-12-17"
         },
         {
           "slug": "vocal-range-detector",
@@ -175,7 +175,7 @@
           "action": "Open",
           "url": "https://fschmutz.github.io/CLAUDE-USAGE-PANEL/",
           "source": "https://github.com/fschmutz/CLAUDE-USAGE-PANEL",
-          "lastmod": "2026-12-05",
+          "lastmod": "2026-12-17",
           "install": {
             "label": "Install on macOS",
             "command": "brew install --cask fschmutz/tap/claude-usage-panel",
