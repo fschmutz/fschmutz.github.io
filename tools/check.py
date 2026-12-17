@@ -3,12 +3,16 @@
 
 Four independent checks, all on by default:
 
-  --sync    index.html, sitemap.xml and the JSON-LD still match projects.json
+  --sync    index.html, sitemap.xml, the JSON-LD, assets/moved.js and the
+            redirect stubs still match projects.json
   --repos   every public, non-fork fschmutz repository with GitHub Pages
             turned on has a card, unless projects.json lists it under
-            inclusion.omissions with a reason
-  --links   every link the page points at answers 200, and every relative
-            asset it references exists in the repository
+            inclusion.omissions with a reason; every name matches its
+            repository exactly, case included; no repository with Pages
+            shadows a redirect stub
+  --links   every link the page, 404.html and the redirect stubs point at
+            answers 200, and every relative asset they reference exists in
+            the repository
   --fresh   no card's lastmod is older than the UTC date of the latest commit
             on its repository's default branch
 
@@ -90,31 +94,37 @@ def check_sync(report: Report) -> None:
     spec.loader.exec_module(builder)
 
     data = builder.load()
-    for path, wanted in ((builder.INDEX, builder.render_index(data)), (builder.SITEMAP, builder.render_sitemap(data))):
+    for path, wanted in builder.generated(data).items():
         name = path.relative_to(ROOT)
-        if path.read_text(encoding="utf-8") == wanted:
+        if path.exists() and path.read_text(encoding="utf-8") == wanted:
             report.ok(f"{name} matches projects.json")
         else:
-            report.fail(f"{name} is stale — run `python3 tools/site.py build`")
+            report.fail(f"{name} is stale or missing — run `python3 tools/site.py build`")
+    for page in builder.stale_stubs(data):
+        report.fail(f"{page.relative_to(ROOT)} is a redirect stub with no moved.paths entry")
 
 
 # --------------------------------------------------------------------------- repos
 
 
-def check_repos(report: Report, token: str | None) -> None:
+def check_repos(report: Report, token: str | None, data: dict | None = None, fetcher=None) -> None:
     print("repos — public Pages repositories against the cards")
-    data = json.loads(DATA.read_text(encoding="utf-8"))
+    data = data or json.loads(DATA.read_text(encoding="utf-8"))
+    fetcher = fetcher or fetch
     owner = data["site"]["owner"]
-    listed = {item["repo"].lower() for group in data["groups"] for item in group["items"]}
-    omitted = {entry["repo"].lower(): entry["reason"] for entry in data["inclusion"]["omissions"]}
+    # Exact names, not lower-cased: GitHub redirects a renamed repository's
+    # github.com URL but not its Pages path, which is case-sensitive, so a card
+    # still naming calcul-flash after the rename to CALCUL-FLASH is a 404.
+    listed = {item["repo"] for group in data["groups"] for item in group["items"]}
+    omitted = {entry["repo"]: entry["reason"] for entry in data["inclusion"]["omissions"]}
 
     for entry in data["inclusion"]["omissions"]:
         if not entry.get("reason", "").strip():
             report.fail(f"inclusion.omissions entry for {entry['repo']} has no reason")
-        if entry["repo"].lower() in listed:
+        if entry["repo"] in listed:
             report.fail(f"{entry['repo']} is both omitted and on the page — drop the omissions entry")
 
-    status, body = fetch(f"https://api.github.com/users/{owner}/repos?per_page=100&type=owner", token=token)
+    status, body = fetcher(f"https://api.github.com/users/{owner}/repos?per_page=100&type=owner", token=token)
     if status in RATE_LIMITED:
         report.warn(f"GitHub answered {status} for the repository list; skipping the coverage check")
         return
@@ -126,28 +136,43 @@ def check_repos(report: Report, token: str | None) -> None:
     if len(repos) == 100:
         report.warn("exactly 100 repositories came back; the check needs pagination now")
 
+    by_name = {r["name"]: r for r in repos}
+    by_folded = {r["name"].lower(): r["name"] for r in repos}
+
     candidates = [r for r in repos if not r["fork"] and not r["archived"] and not r["private"] and r["has_pages"]]
     for repo in sorted(candidates, key=lambda r: r["name"].lower()):
         name = repo["name"]
-        if name.lower() in listed:
+        if name in listed:
             report.ok(f"{name} has a card")
-        elif name.lower() in omitted:
-            report.ok(f"{name} deliberately omitted — {omitted[name.lower()]}")
+        elif name in omitted:
+            report.ok(f"{name} deliberately omitted — {omitted[name]}")
         else:
             report.fail(
                 f"{name} is a public non-fork repository with Pages enabled but has no card. "
                 f"Add it to projects.json, or add it to inclusion.omissions with a reason."
             )
 
-    by_name = {r["name"].lower(): r for r in repos}
-    for repo_name in sorted(listed):
+    for repo_name in sorted(listed | set(omitted)):
         repo = by_name.get(repo_name)
         if repo is None:
-            report.fail(f"projects.json lists {repo_name}, which is not a public repository of {owner}")
+            real = by_folded.get(repo_name.lower())
+            hint = f" — it is spelt {real} now; fix repo, url and source" if real else ""
+            report.fail(f"projects.json names {repo_name}, which is not a public repository of {owner}{hint}")
+        elif repo_name not in listed:
+            continue
         elif repo["fork"]:
             report.fail(f"projects.json lists {repo['name']}, which is a fork — the inclusion rule excludes forks")
         elif repo["archived"]:
             report.warn(f"{repo['name']} is archived on GitHub but still has a card")
+
+    # A project site takes precedence over this site's folder of the same
+    # name, so a stub shadowed by a repository with Pages never answers.
+    for old in sorted(data.get("moved", {}).get("paths", {})):
+        repo = by_name.get(old)
+        if repo and repo["has_pages"]:
+            report.fail(f"moved.paths {old}: the repository {old} publishes Pages at /{old}/, so the stub is dead")
+        else:
+            report.ok(f"/{old}/ is free for its redirect stub")
 
 
 # --------------------------------------------------------------------------- fresh
@@ -202,7 +227,9 @@ def collect_links() -> tuple[set[str], set[tuple[str, str]]]:
     # so it contributes absolute URLs only.
     linking = re.compile(r'(?:href|src)="([^"]+)"')
     meta = re.compile(r'(?:content|href)="(https?://[^"]+)"')
-    for page in PAGES:
+    # The redirect stubs count: their target is the page an old bookmark reaches.
+    moved = json.loads(DATA.read_text(encoding="utf-8")).get("moved", {}).get("paths", {})
+    for page in (*PAGES, *(f"{old}/index.html" for old in sorted(moved))):
         text = (ROOT / page).read_text(encoding="utf-8")
         absolute.update(meta.findall(text))
         for value in linking.findall(text):

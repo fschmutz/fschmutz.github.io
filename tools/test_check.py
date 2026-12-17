@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Planted cases for tools/check.py --fresh. No network: the API is stubbed.
+"""Planted cases for tools/check.py --fresh and --repos, and for the redirect
+stubs tools/site.py writes. No network: the API is stubbed.
 
     python3 -m unittest discover -s tools -p 'test_*.py' -v
 """
@@ -90,6 +91,88 @@ class Fresh(unittest.TestCase):
         self.assertEqual(len(report.warnings), 1)
         self.assertEqual(len(report.failures), 1)
         self.assertIn("stale:", report.failures[0])
+
+
+def repo(name: str, **overrides) -> dict:
+    return {"name": name, "fork": False, "archived": False, "private": False, "has_pages": True, **overrides}
+
+
+def run_repos(cards: list[str], repos: list[dict], moved: dict | None = None) -> check.Report:
+    report = check.Report()
+    site = {
+        "site": {"owner": "fschmutz"},
+        "inclusion": {"omissions": []},
+        "moved": {"paths": moved or {}},
+        "groups": [{"items": [{"slug": name.lower(), "repo": name} for name in cards]}],
+    }
+    body = json.dumps(repos).encode()
+    with contextlib.redirect_stdout(io.StringIO()):
+        check.check_repos(report, None, data=site, fetcher=lambda url, **_: (200, body))
+    return report
+
+
+class Repos(unittest.TestCase):
+    def test_exact_name_passes(self):
+        report = run_repos(["CALCUL-FLASH"], [repo("CALCUL-FLASH")])
+        self.assertEqual((report.failures, report.warnings), ([], []))
+
+    def test_case_only_rename_fails(self):
+        # The bug this was written for: github.com redirects the old name,
+        # Pages does not, so the card 404s while a case-blind check passes.
+        report = run_repos(["calcul-flash"], [repo("CALCUL-FLASH")])
+        self.assertTrue(any("spelt CALCUL-FLASH now" in failure for failure in report.failures), report.failures)
+        self.assertTrue(any("CALCUL-FLASH is a public" in failure for failure in report.failures), report.failures)
+
+    def test_missing_repository_fails(self):
+        report = run_repos(["GONE"], [])
+        self.assertEqual(len(report.failures), 1)
+        self.assertNotIn("spelt", report.failures[0])
+
+    def test_stub_shadowed_by_a_pages_repository_fails(self):
+        report = run_repos(["CALCUL-FLASH"], [repo("CALCUL-FLASH"), repo("old-flash")],
+                           moved={"old-flash": "CALCUL-FLASH"})
+        self.assertTrue(any("the stub is dead" in failure for failure in report.failures), report.failures)
+
+    def test_stub_next_to_a_repository_without_pages_passes(self):
+        report = run_repos(["CALCUL-FLASH", "old-flash"], [repo("CALCUL-FLASH"), repo("old-flash", has_pages=False)],
+                           moved={"old-flash": "CALCUL-FLASH"})
+        self.assertEqual(report.failures, [])
+
+
+builder_spec = importlib.util.spec_from_file_location("site_builder", Path(__file__).resolve().parent / "site.py")
+builder = importlib.util.module_from_spec(builder_spec)
+builder_spec.loader.exec_module(builder)
+
+
+def site(paths: dict) -> dict:
+    card = {"url": "https://fschmutz.github.io/CALCUL-FLASH/"}
+    return {"site": {"origin": "https://fschmutz.github.io"}, "moved": {"paths": paths}, "groups": [{"items": [card]}]}
+
+
+class Moved(unittest.TestCase):
+    def test_target_must_be_a_card(self):
+        with self.assertRaises(SystemExit):
+            builder.validate_moved(site({"calcul-flash": "NOWHERE"}))
+
+    def test_paths_are_single_segments(self):
+        for old, new in (("a/b", "CALCUL-FLASH"), ("../x", "CALCUL-FLASH"), ("", "CALCUL-FLASH"),
+                         ("calcul-flash", "CALCUL-FLASH/x")):
+            with self.subTest(old=old, new=new), self.assertRaises(SystemExit):
+                builder.validate_moved(site({old: new}))
+
+    def test_never_overwrites_a_real_folder(self):
+        with self.assertRaises(SystemExit):
+            builder.validate_moved(site({"assets": "CALCUL-FLASH"}))
+
+    def test_stub_carries_the_target_three_ways(self):
+        page = builder.render_stub(site({}), "calcul-flash", "CALCUL-FLASH")
+        target = "https://fschmutz.github.io/CALCUL-FLASH/"
+        self.assertTrue(page.startswith(builder.STUB_MARK))
+        self.assertIn(f'<link rel="canonical" href="{target}">', page)
+        self.assertIn(f'content="0; url={target}"', page)
+        self.assertIn(f'<a href="{target}">', page)
+        # The script has to run before the refresh fires, or the query and hash are lost.
+        self.assertLess(page.index("/assets/moved.js"), page.index('http-equiv="refresh"'))
 
 
 if __name__ == "__main__":

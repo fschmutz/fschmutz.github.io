@@ -24,7 +24,9 @@ Everything about a project is written once, in [`projects.json`](projects.json):
 ```
 projects.json ──► tools/site.py build ──┬──► the card sections in index.html
                                         ├──► the ItemList JSON-LD in index.html
-                                        └──► sitemap.xml
+                                        ├──► sitemap.xml
+                                        ├──► <old>/index.html, one redirect stub per moved path
+                                        └──► assets/moved.js
               └─► tools/make-og.py    ──┬──► assets/og.svg
                                         └──► assets/og.png (the social card)
 ```
@@ -102,6 +104,26 @@ grid and the social card both read the group order straight from the file; the s
 has room for six groups and raises an error, rather than overlapping itself, when a group
 grows past what will fit.
 
+## Old paths keep working
+
+GitHub Pages paths are case-sensitive, and renaming a repository redirects its
+`github.com` URL but not its Pages site. When the project repositories went UPPERCASE,
+`/calcul-flash/` and six others started to 404. `moved.paths` in `projects.json` maps
+each old folder to its new one, and `tools/site.py build` writes:
+
+- `<old>/index.html`: a stub that answers the old folder. A user site serves its own
+  folder when no repository publishes Pages under that name, so the stub is what an old
+  bookmark reaches. It loads `assets/moved.js` first, then falls back to a meta refresh
+  without JavaScript, then to a plain link.
+- `assets/moved.js`: the same table, loaded by the stubs and by `404.html`, so
+  `/calcul-flash/anything?q#h` leaves for `/CALCUL-FLASH/anything?q#h`. It only rewrites
+  the first path segment on this origin; the host is never read from the URL.
+
+A target must be a card's Pages path, an entry never overwrites a folder that is not a
+stub, and a stub left behind by a removed entry fails both `build` and `check`. Crawlers
+and `curl` do not run JavaScript, so deep paths reach them as 404: links inside the
+project repositories have to name the new path themselves.
+
 ## The checks
 
 `tools/check.py` is four checks, all on by default, each also runnable alone. Standard
@@ -109,10 +131,10 @@ library only — no npm, no pip.
 
 | Flag | What fails the build |
 | --- | --- |
-| `--sync` | `index.html` or `sitemap.xml` no longer matches `projects.json`, with a diff of what `tools/site.py build` would write |
-| `--repos` | a public, non-fork, non-archived `fschmutz` repository with Pages enabled has no card and no entry in `inclusion.omissions`; or a card points at a repository that is a fork or does not exist |
+| `--sync` | `index.html`, `sitemap.xml`, `assets/moved.js` or a redirect stub no longer matches `projects.json`, with a diff of what `tools/site.py build` would write |
+| `--repos` | a public, non-fork, non-archived `fschmutz` repository with Pages enabled has no card and no entry in `inclusion.omissions`; a card or omission names a repository that is a fork, does not exist, or differs from the real name by case; or a repository with Pages shadows a redirect stub |
 | `--fresh` | a card's `lastmod` is older than the UTC date of the latest commit on its repository's default branch |
-| `--links` | a link on `index.html` or `404.html` does not answer `200`, or a relative reference points at a file that is not in the repository |
+| `--links` | a link on `index.html`, `404.html` or a redirect stub does not answer `200`, or a relative reference points at a file that is not in the repository |
 
 Rate limits are not failures: a `403`, `429` or `503`, or a host that never answers, is
 reported as a warning and the check carries on. `GITHUB_TOKEN` is used for the API calls
@@ -136,7 +158,10 @@ card out from under the pointer fails too. Both prove themselves on every run by
 the bug they were written for into the real stylesheet: the Source and install rows lifted
 whole, and a `translateY` hover lift. Each must be flagged on every card. It starts its own
 static server on a loopback port and answers every other host with a stub, so no click in it touches the
-network. Playwright is the one development dependency — pinned in `package-lock.json`,
+network. Its server answers like Pages, a folder with its `index.html` and a missing path
+with `404.html`, and a last pass opens every `moved.paths` entry three ways (the folder, with
+a query and hash, and a deep path) and asserts the browser lands on the new path, query and
+hash intact. Playwright is the one development dependency — pinned in `package-lock.json`,
 never shipped to the site.
 
 Both run in [`.github/workflows/checks.yml`](.github/workflows/checks.yml), on every pull
@@ -197,6 +222,7 @@ python3 -m http.server 8000     # then open http://localhost:8000/
 | `assets/home.css` | One token block, the card grid, the stretched link |
 | `assets/boot.js`, `assets/site.js` | Pre-paint theme, then the toggle and the copy buttons |
 | `assets/thumbs/*.svg` | One thumbnail per card, inlined at build time |
+| `assets/moved.js`, `<old>/index.html` | Generated redirects from renamed project paths |
 | `assets/og.svg`, `assets/og.png` | The social card and its source |
 | `tools/site.py` | `build` / `check` the generated regions and `sitemap.xml` |
 | `tools/check.py` | Sync, repository coverage, freshness and link checks |

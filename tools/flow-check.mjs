@@ -35,8 +35,10 @@ const fail = (message) => { failures.push(message); console.log(`  FAIL  ${messa
 
 async function serve() {
   const server = createServer(async (request, response) => {
+    // Like GitHub Pages: a folder answers with its index.html, and anything
+    // missing gets this site's 404.html, which is how old paths are forwarded.
     const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    const file = join(ROOT, normalize(path === '/' ? '/index.html' : path));
+    const file = join(ROOT, normalize(path.endsWith('/') ? `${path}index.html` : path));
     if (!file.startsWith(ROOT)) { response.writeHead(403).end(); return; }
     try {
       const body = await readFile(file);
@@ -44,7 +46,7 @@ async function serve() {
       response.writeHead(200, { 'content-type': TYPES[extension] ?? 'application/octet-stream' });
       response.end(body);
     } catch {
-      response.writeHead(404, { 'content-type': 'text/html' }).end('not found');
+      response.writeHead(404, { 'content-type': TYPES['.html'] }).end(await readFile(join(ROOT, '404.html')));
     }
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -406,6 +408,40 @@ console.log('keyboard — card link, then its Source link');
       fail(`card ${index + 1}: after the card link Tab reached ${second.href}, expected Source ${item.source}`);
     }
   }
+  await context.close();
+}
+
+// An old lowercase path, bookmarked before a repository was renamed to
+// UPPERCASE, has to land on the new path with its query and hash. The stub
+// answers the folder itself; 404.html answers everything below it.
+console.log('moved — old paths forward to the renamed projects');
+{
+  const moved = Object.entries(projects.moved?.paths ?? {});
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  // The renamed project lives in another repository, so nothing local answers
+  // it; only the URL the browser was sent to matters here.
+  await page.route((url) => moved.some(([, target]) => url.pathname.startsWith(`/${target}/`)),
+    (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>moved</title>' }));
+  const cases = moved.flatMap(([old, target]) => [
+    [`/${old}/`, `/${target}/`],
+    [`/${old}/?from=bookmark#top`, `/${target}/?from=bookmark#top`],
+    [`/${old}/deep/page.html?q=1#h`, `/${target}/deep/page.html?q=1#h`],
+  ]);
+  for (const [from, to] of cases) {
+    await page.goto(base + from);
+    try {
+      await page.waitForURL(base + to, { timeout: 5000 });
+      pass(`${from} → ${to}`);
+    } catch {
+      fail(`${from} ended at ${page.url().replace(base, '')}, expected ${to}`);
+    }
+  }
+  // A path that never existed stays on the 404 page.
+  await page.goto(base + '/no-such-project/');
+  if (new URL(page.url()).pathname === '/no-such-project/') pass('/no-such-project/ stays on 404.html');
+  else fail(`/no-such-project/ was sent to ${page.url()}`);
+  if (!moved.length) fail('projects.json has no moved.paths; the self-check would prove nothing');
   await context.close();
 }
 
