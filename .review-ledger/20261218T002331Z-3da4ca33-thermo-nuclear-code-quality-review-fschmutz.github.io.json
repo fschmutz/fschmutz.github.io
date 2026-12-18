@@ -1,0 +1,36 @@
+{
+ "ts": "2026-12-18T00:23:31Z",
+ "skill": "thermo-nuclear-code-quality-review",
+ "session": "3da4ca33-d2af-49b5-b83a-15b38874aaae",
+ "verdict": "fixed",
+ "findings_open": 0,
+ "report": "5 minor (double site.py load, tangled repos loop, disk check in load(), brace-escaped JS f-string, empty moved.paths fails CI) all fixed in c47fa1c",
+ "reason": "",
+ "fallback": false,
+ "repos": [
+  {
+   "repo": "fschmutz.github.io",
+   "remote": "git@github.com:fschmutz/fschmutz.github.io.git",
+   "from": "6924c90288f9da324705506b1c7f412b6dc36438",
+   "to": "c47fa1c46d19043bcf7900faabc5d0804d2c4ad9",
+   "commits": [
+    {
+     "sha": "3a75ad072047c102385dd633d6c96e2914ce3584",
+     "patch_id": "99e483f4e4fdd3357f03e1147f51b29b6579f93d"
+    },
+    {
+     "sha": "630c74ec8887c21c4801a0a87e8f822c91524c70",
+     "patch_id": "be1d1163a70b18f4d8096ff46a4e3148a88891b3"
+    },
+    {
+     "sha": "fd09fedd4a524af4716849c36037c57122f0ae18",
+     "patch_id": "5e12acc6e57de6d6a00fadb8c07db90decb08c19"
+    },
+    {
+     "sha": "c47fa1c46d19043bcf7900faabc5d0804d2c4ad9",
+     "patch_id": "20801449650fbbafa4c80dc8ebb03599c0e27629"
+    }
+   ]
+  }
+ ]
+}
