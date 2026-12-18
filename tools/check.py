@@ -101,7 +101,7 @@ def check_sync(report: Report) -> None:
             report.ok(f"{name} matches projects.json")
         else:
             report.fail(f"{name} is stale or missing — run `python3 tools/site.py build`")
-    for page in builder.stale_stubs(data):
+    for page in builder.orphaned_files(data):
         report.fail(f"{page.relative_to(ROOT)} is a generated redirect file with no moved entry")
 
 

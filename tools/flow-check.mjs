@@ -504,46 +504,56 @@ console.log('moved — the old service workers are replaced and the tab forwarde
   if (workers.length) {
     const [old] = workers[0];
     const { context, page } = await installOld(old);
-    overrides.set(`/${old}/sw.js`, { status: 404, type: TYPES['.html'], body: 'not found' });
-    overrides.delete(`/${old}/`);
-    await page.goto(`${base}/${old}/?q=1`);
-    await page.waitForTimeout(1500);
-    const stuck = await state(page);
-    if (stuck.old && stuck.workers === 1 && new URL(page.url()).pathname === `/${old}/`) {
-      pass(`self-check: with /${old}/sw.js at 404 the cached old app and its worker survive`);
-    } else {
-      fail(`self-check: with /${old}/sw.js at 404 the old app did not stay stuck (${JSON.stringify(stuck)}): the test would not catch the bug`);
+    try {
+      overrides.set(`/${old}/sw.js`, { status: 404, type: TYPES['.html'], body: 'not found' });
+      overrides.delete(`/${old}/`);
+      await page.goto(`${base}/${old}/?q=1`);
+      // Run the update check to its end instead of sleeping: it rejects on the 404.
+      const update = await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        return registration.update().then(() => 'resolved', (error) => `rejected: ${error.name}`);
+      });
+      const stuck = await state(page);
+      if (stuck.old && stuck.workers === 1 && new URL(page.url()).pathname === `/${old}/`) {
+        pass(`self-check: with /${old}/sw.js at 404 (update ${update}) the cached old app and its worker survive`);
+      } else {
+        fail(`self-check: with /${old}/sw.js at 404 the old app did not stay stuck (${JSON.stringify(stuck)}): the test would not catch the bug`);
+      }
+    } finally {
+      overrides.clear();
+      await context.close();
     }
-    overrides.clear();
-    await context.close();
   }
 
   for (const [old, target] of workers) {
     const { context, page } = await installOld(old);
-    const before = await state(page);
-    if (!before.old || before.caches < 1) fail(`/${old}/: the old worker did not take over (${JSON.stringify(before)})`);
-    // The real tree from here on: the generated stub, sw.js and version.json.
-    overrides.clear();
-    const from = `/${old}/deep/page.html?from=sw#top`;
-    const to = `/${target}/deep/page.html?from=sw#top`;
     try {
-      await Promise.all([page.waitForURL(base + to, { timeout: 15000 }), page.goto(base + from)]);
-      pass(`${from} served by the old worker → ${to}`);
-    } catch {
-      fail(`${from} ended at ${page.url().replace(base, '')}, expected ${to}`);
+      const before = await state(page);
+      if (!before.old || before.caches < 1) fail(`/${old}/: the old worker did not take over (${JSON.stringify(before)})`);
+      // The real tree from here on: the generated stub, sw.js and version.json.
+      overrides.clear();
+      const from = `/${old}/deep/page.html?from=sw#top`;
+      const to = `/${target}/deep/page.html?from=sw#top`;
+      try {
+        await Promise.all([page.waitForURL(base + to, { timeout: 15000 }), page.goto(base + from)]);
+        pass(`${from} served by the old worker → ${to}`);
+      } catch {
+        fail(`${from} ended at ${page.url().replace(base, '')}, expected ${to}`);
+      }
+      // The tab has landed; the worker's unregister and cache wipe may still be settling.
+      await page.waitForFunction(async () => !(await navigator.serviceWorker.getRegistrations()).length
+        && !(await caches.keys()).length, null, { timeout: 5000 }).catch(() => {});
+      const after = await state(page).catch(() => null);
+      if (after && after.workers === 0 && after.caches === 0) pass(`/${old}/: no service worker left, Cache Storage empty`);
+      else fail(`/${old}/: after the kill-switch ${JSON.stringify(after)}, expected no worker and no cache`);
+      // Read from here, not the page: the landing page's CSP has connect-src 'none'.
+      const version = await fetch(`${base}/${old}/version.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (version?.version === 'moved') pass(`/${old}/version.json answers {"version":"moved"}, so the old update banner shows`);
+      else fail(`/${old}/version.json answered ${JSON.stringify(version)}`);
+    } finally {
+      overrides.clear();
+      await context.close();
     }
-    let after = await state(page).catch(() => null);
-    for (let tries = 0; tries < 20 && (!after || after.workers || after.caches); tries += 1) {
-      await page.waitForTimeout(250);
-      after = await state(page).catch(() => null);
-    }
-    if (after && after.workers === 0 && after.caches === 0) pass(`/${old}/: no service worker left, Cache Storage empty`);
-    else fail(`/${old}/: after the kill-switch ${JSON.stringify(after)}, expected no worker and no cache`);
-    // Read from here, not the page: the landing page's CSP has connect-src 'none'.
-    const version = await fetch(`${base}/${old}/version.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (version?.version === 'moved') pass(`/${old}/version.json answers {"version":"moved"}, so the old update banner shows`);
-    else fail(`/${old}/version.json answered ${JSON.stringify(version)}`);
-    await context.close();
   }
 }
 

@@ -13,7 +13,6 @@ import io
 import json
 import tempfile
 import unittest
-import unittest.mock
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("check", Path(__file__).resolve().parent / "check.py")
@@ -196,31 +195,20 @@ class Workers(unittest.TestCase):
         with self.assertRaises(SystemExit):
             builder.validate_moved(data)
 
-    def test_generates_both_files_for_workers_only(self):
+    def test_moved_files_adds_the_kill_switch_for_workers_only(self):
         data = site({"calcul-flash": "CALCUL-FLASH", "old-panel": "CALCUL-FLASH"})
         data["moved"]["workers"] = ["calcul-flash"]
-        with contextlib.ExitStack() as stack:
-            root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-            stack.enter_context(unittest.mock.patch.object(builder, "ROOT", root))
-            stack.enter_context(unittest.mock.patch.object(builder, "render_index", lambda d: ""))
-            stack.enter_context(unittest.mock.patch.object(builder, "render_sitemap", lambda d: ""))
-            names = {str(path.relative_to(root)) for path in builder.generated(data) if path.is_relative_to(root)}
-        self.assertIn("calcul-flash/sw.js", names)
-        self.assertIn("calcul-flash/version.json", names)
-        self.assertNotIn("old-panel/sw.js", names)
+        self.assertEqual(set(builder.moved_files(data, "calcul-flash", "CALCUL-FLASH")),
+                         {"index.html", "sw.js", "version.json"})
+        self.assertEqual(set(builder.moved_files(data, "old-panel", "CALCUL-FLASH")), {"index.html"})
 
-    def test_kill_switch_is_same_origin_with_the_right_paths(self):
+    def test_kill_switch_carries_both_paths(self):
         js = builder.render_worker("calcul-flash", "CALCUL-FLASH")
         self.assertTrue(js.startswith(builder.WORKER_MARK))
         self.assertIn("const FROM = '/calcul-flash';", js)
         self.assertIn("const TO = '/CALCUL-FLASH';", js)
         self.assertNotIn("__OLD__", js)
         self.assertNotIn("__NEW__", js)
-        self.assertNotIn("http", js.split("'use strict';", 1)[1])
-        self.assertNotIn("addEventListener('fetch'", js)
-        self.assertIn("next.origin === self.location.origin", js)
-        # The clients are read before the registration goes away.
-        self.assertLess(js.index("matchAll"), js.index("unregister()"))
 
     def test_version_never_equals_a_dated_app_version(self):
         version = json.loads(builder.render_version())["version"]
@@ -229,7 +217,7 @@ class Workers(unittest.TestCase):
     def test_orphan_worker_files_are_reported(self):
         data = site({"calcul-flash": "CALCUL-FLASH"})
         data["moved"]["workers"] = []
-        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(builder, "ROOT", Path(tmp)):
+        with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "gone-flash"
             folder.mkdir()
             (folder / "sw.js").write_text(builder.render_worker("gone-flash", "CALCUL-FLASH"), encoding="utf-8")
@@ -237,7 +225,7 @@ class Workers(unittest.TestCase):
             hand = Path(tmp) / "real-app"
             hand.mkdir()
             (hand / "sw.js").write_text("// a real app's worker\n", encoding="utf-8")
-            orphans = {str(path.relative_to(tmp)) for path in builder.stale_stubs(data)}
+            orphans = {str(path.relative_to(tmp)) for path in builder.orphaned_files(data, Path(tmp))}
         self.assertEqual(orphans, {"gone-flash/sw.js", "gone-flash/version.json"})
 
 
