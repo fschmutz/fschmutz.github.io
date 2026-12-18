@@ -33,11 +33,23 @@ const failures = [];
 const pass = (message) => console.log(`  ok    ${message}`);
 const fail = (message) => { failures.push(message); console.log(`  FAIL  ${message}`); };
 
+// Paths the server answers from memory instead of the repository, so a test
+// can put an older tree back at a path (the old app at /calcul-flash/) and then
+// take it away again. A service worker's update fetch comes from the worker,
+// not the page, so a page route would not see it; this server does.
+const overrides = new Map();
+
 async function serve() {
   const server = createServer(async (request, response) => {
     // Like GitHub Pages: a folder answers with its index.html, and anything
     // missing gets this site's 404.html, which is how old paths are forwarded.
     const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+    const planted = overrides.get(path);
+    if (planted) {
+      response.writeHead(planted.status ?? 200, { 'content-type': planted.type, 'cache-control': 'no-store' });
+      response.end(planted.body);
+      return;
+    }
     const file = join(ROOT, normalize(path.endsWith('/') ? `${path}index.html` : path));
     if (!file.startsWith(ROOT)) { response.writeHead(403).end(); return; }
     try {
@@ -444,6 +456,95 @@ console.log('moved — old paths forward to the renamed projects');
   if (new URL(page.url()).pathname === '/no-such-project/') pass('/no-such-project/ stays on 404.html');
   else fail(`/no-such-project/ was sent to ${page.url()}`);
   await context.close();
+}
+
+// The old apps registered a cache-first service worker at /<old>/. After the
+// rename /<old>/sw.js answered 404, a failed update keeps the old worker, and
+// a returning visitor kept the cached old app forever. tools/site.py now
+// writes a kill-switch at /<old>/sw.js. Each case installs an old worker like
+// the real ones, proves the stuck state with sw.js answering 404, then serves
+// the real tree and proves the worker is gone, the caches are empty and the
+// tab landed on /<NEW>/ with its path, query and hash.
+console.log('moved — the old service workers are replaced and the tab forwarded');
+{
+  const workers = (projects.moved?.workers ?? []).map((old) => [old, projects.moved.paths[old]]);
+  if (!workers.length) console.log('  skip  projects.json has no moved.workers');
+  const OLD_PAGE = '<!doctype html><title>old app</title><p id="old">old app</p>'
+    + "<script>navigator.serviceWorker.register('./sw.js');</script>";
+  // Precache, cache-first with the query ignored, index fallback: the shape of
+  // the real apps' workers, so a cached copy answers any URL under the scope.
+  const OLD_WORKER = `
+    self.addEventListener('install', (e) => e.waitUntil(
+      caches.open('old-v1').then((c) => c.addAll(['./'])).then(() => self.skipWaiting())));
+    self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+    self.addEventListener('fetch', (e) => {
+      if (e.request.method !== 'GET' || e.request.mode !== 'navigate') return;
+      e.respondWith(caches.match('./').then((hit) => hit || fetch(e.request)));
+    });`;
+  const state = (page) => page.evaluate(async () => ({
+    workers: (await navigator.serviceWorker.getRegistrations()).length,
+    caches: (await caches.keys()).length,
+    old: Boolean(document.getElementById('old')),
+  }));
+  const plant = (old) => {
+    overrides.set(`/${old}/`, { type: TYPES['.html'], body: OLD_PAGE });
+    overrides.set(`/${old}/sw.js`, { type: TYPES['.js'], body: OLD_WORKER });
+  };
+  async function installOld(old) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    plant(old);
+    await page.goto(`${base}/${old}/`);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 });
+    return { context, page };
+  }
+
+  // The test has to bite: with sw.js answering 404, as it did live before this
+  // change, the old app must still be served from its cache after a reload.
+  if (workers.length) {
+    const [old] = workers[0];
+    const { context, page } = await installOld(old);
+    overrides.set(`/${old}/sw.js`, { status: 404, type: TYPES['.html'], body: 'not found' });
+    overrides.delete(`/${old}/`);
+    await page.goto(`${base}/${old}/?q=1`);
+    await page.waitForTimeout(1500);
+    const stuck = await state(page);
+    if (stuck.old && stuck.workers === 1 && new URL(page.url()).pathname === `/${old}/`) {
+      pass(`self-check: with /${old}/sw.js at 404 the cached old app and its worker survive`);
+    } else {
+      fail(`self-check: with /${old}/sw.js at 404 the old app did not stay stuck (${JSON.stringify(stuck)}): the test would not catch the bug`);
+    }
+    overrides.clear();
+    await context.close();
+  }
+
+  for (const [old, target] of workers) {
+    const { context, page } = await installOld(old);
+    const before = await state(page);
+    if (!before.old || before.caches < 1) fail(`/${old}/: the old worker did not take over (${JSON.stringify(before)})`);
+    // The real tree from here on: the generated stub, sw.js and version.json.
+    overrides.clear();
+    const from = `/${old}/deep/page.html?from=sw#top`;
+    const to = `/${target}/deep/page.html?from=sw#top`;
+    try {
+      await Promise.all([page.waitForURL(base + to, { timeout: 15000 }), page.goto(base + from)]);
+      pass(`${from} served by the old worker → ${to}`);
+    } catch {
+      fail(`${from} ended at ${page.url().replace(base, '')}, expected ${to}`);
+    }
+    let after = await state(page).catch(() => null);
+    for (let tries = 0; tries < 20 && (!after || after.workers || after.caches); tries += 1) {
+      await page.waitForTimeout(250);
+      after = await state(page).catch(() => null);
+    }
+    if (after && after.workers === 0 && after.caches === 0) pass(`/${old}/: no service worker left, Cache Storage empty`);
+    else fail(`/${old}/: after the kill-switch ${JSON.stringify(after)}, expected no worker and no cache`);
+    // Read from here, not the page: the landing page's CSP has connect-src 'none'.
+    const version = await fetch(`${base}/${old}/version.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (version?.version === 'moved') pass(`/${old}/version.json answers {"version":"moved"}, so the old update banner shows`);
+    else fail(`/${old}/version.json answered ${JSON.stringify(version)}`);
+    await context.close();
+  }
 }
 
 await browser.close();
