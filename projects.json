@@ -2,7 +2,7 @@
   "site": {
     "origin": "https://fschmutz.github.io",
     "owner": "fschmutz",
-    "lastmod": "2026-12-17"
+    "lastmod": "2026-12-18"
   },
   "inclusion": {
     "rule": "A card exists for every public repository owned by fschmutz that is not a fork, not archived, and has something a visitor can actually use: a GitHub Pages site, a downloadable artefact, or a single self-contained file. Forks are never listed, however much they are used, because the work is someone else's. A repository that only supports another card — a Homebrew tap, a release channel — is folded into that card instead of getting one of its own. tools/check.py enforces the Pages half of this rule and reads the omissions list below for the rest.",
@@ -73,7 +73,7 @@
           "action": "Play",
           "url": "https://fschmutz.github.io/CALCUL-FLASH/",
           "source": "https://github.com/fschmutz/CALCUL-FLASH",
-          "lastmod": "2026-12-17"
+          "lastmod": "2026-12-18"
         },
         {
           "slug": "physique-flash",
@@ -109,7 +109,7 @@
           "action": "Play",
           "url": "https://fschmutz.github.io/SHORTCUT-FLASH/",
           "source": "https://github.com/fschmutz/SHORTCUT-FLASH",
-          "lastmod": "2026-09-08"
+          "lastmod": "2026-12-18"
         },
         {
           "slug": "deonto-flash",
@@ -121,7 +121,7 @@
           "action": "Open",
           "url": "https://fschmutz.github.io/DEONTO-FLASH/",
           "source": "https://github.com/fschmutz/DEONTO-FLASH",
-          "lastmod": "2026-09-07"
+          "lastmod": "2026-12-18"
         }
       ]
     },
@@ -183,7 +183,7 @@
           "action": "Open",
           "url": "https://fschmutz.github.io/VOCAL-RANGE-DETECTOR/",
           "source": "https://github.com/fschmutz/VOCAL-RANGE-DETECTOR",
-          "lastmod": "2026-08-19"
+          "lastmod": "2026-12-18"
         },
         {
           "slug": "claude-usage-panel",
