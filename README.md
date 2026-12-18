@@ -119,6 +119,16 @@ each old folder to its new one, and `tools/site.py build` writes:
   `/calcul-flash/anything?q#h` leaves for `/CALCUL-FLASH/anything?q#h`. It only rewrites
   the first path segment on this origin; the host is never read from the URL.
 
+- `<old>/sw.js` and `<old>/version.json`, for each old path in `moved.workers`: the six
+  apps that registered a cache-first service worker at `/<old>/`. Once `/<old>/sw.js`
+  answered 404 the browser kept the old worker, so a returning visitor kept the cached
+  old app and never reached the stub. The browser installs this `sw.js` on its next
+  update check: it empties Cache Storage (origin-wide, so the other apps here refill
+  theirs on their next online load), unregisters itself and sends every open tab under
+  `/<old>/` to the same path, query and hash under `/<NEW>/`, on this origin only. It has
+  no fetch handler. `version.json` answers `{"version": "moved"}`, which never equals an
+  app's dated version, so the old app's own update banner shows as well.
+
 A target must be a card's Pages path, an entry never overwrites a folder that is not a
 stub, and a stub left behind by a removed entry fails both `build` and `check`. Crawlers
 and `curl` do not run JavaScript, so deep paths reach them as 404: links inside the
@@ -161,7 +171,10 @@ static server on a loopback port and answers every other host with a stub, so no
 network. Its server answers like Pages, a folder with its `index.html` and a missing path
 with `404.html`, and a last pass opens every `moved.paths` entry three ways (the folder, with
 a query and hash, and a deep path) and asserts the browser lands on the new path, query and
-hash intact. Playwright is the one development dependency — pinned in `package-lock.json`,
+hash intact. For each `moved.workers` entry it installs a cache-first worker like the old
+apps' at `/<old>/`, then serves the real tree and asserts the tab lands on `/<NEW>/` with
+its path, query and hash, no worker is left and Cache Storage is empty; a self-check first
+proves that with `sw.js` at 404, as it was live, the cached old app survives. Playwright is the one development dependency — pinned in `package-lock.json`,
 never shipped to the site.
 
 Both run in [`.github/workflows/checks.yml`](.github/workflows/checks.yml), on every pull

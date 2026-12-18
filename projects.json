@@ -38,7 +38,7 @@
     ]
   },
   "moved": {
-    "note": "Old Pages paths that must keep answering. GitHub Pages paths are case-sensitive and a repository rename does not redirect Pages, so tools/site.py writes a stub at <old>/index.html for each entry and assets/moved.js, which the stubs and 404.html load, forwards the old path, deeper paths included, to the new one with its query and hash. A target must be a card's Pages path.",
+    "note": "Old Pages paths that must keep answering. GitHub Pages paths are case-sensitive and a repository rename does not redirect Pages, so tools/site.py writes a stub at <old>/index.html for each entry and assets/moved.js, which the stubs and 404.html load, forwards the old path, deeper paths included, to the new one with its query and hash. A target must be a card's Pages path. Each old path in moved.workers had a service worker registered at its scope, so tools/site.py also writes <old>/sw.js, a kill-switch that empties the caches, unregisters itself and sends every open tab to the new path, and <old>/version.json, so the old app's update check sees a new version.",
     "paths": {
       "calcul-flash": "CALCUL-FLASH",
       "physique-flash": "PHYSIQUE-FLASH",
@@ -47,7 +47,15 @@
       "deonto-flash": "DEONTO-FLASH",
       "vocal-range-detector": "VOCAL-RANGE-DETECTOR",
       "claude-usage-panel": "CLAUDE-USAGE-PANEL"
-    }
+    },
+    "workers": [
+      "calcul-flash",
+      "physique-flash",
+      "english-flash",
+      "shortcut-flash",
+      "deonto-flash",
+      "vocal-range-detector"
+    ]
   },
   "groups": [
     {

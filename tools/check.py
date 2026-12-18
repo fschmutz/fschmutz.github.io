@@ -3,8 +3,9 @@
 
 Four independent checks, all on by default:
 
-  --sync    index.html, sitemap.xml, the JSON-LD, assets/moved.js and the
-            redirect stubs still match projects.json
+  --sync    index.html, sitemap.xml, the JSON-LD, assets/moved.js, the
+            redirect stubs and the service worker kill-switches still match
+            projects.json
   --repos   every public, non-fork fschmutz repository with GitHub Pages
             turned on has a card, unless projects.json lists it under
             inclusion.omissions with a reason; every name matches its
@@ -101,7 +102,7 @@ def check_sync(report: Report) -> None:
         else:
             report.fail(f"{name} is stale or missing — run `python3 tools/site.py build`")
     for page in builder.stale_stubs(data):
-        report.fail(f"{page.relative_to(ROOT)} is a redirect stub with no moved.paths entry")
+        report.fail(f"{page.relative_to(ROOT)} is a generated redirect file with no moved entry")
 
 
 # --------------------------------------------------------------------------- repos

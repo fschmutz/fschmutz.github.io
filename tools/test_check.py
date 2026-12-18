@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Planted cases for tools/check.py --fresh and --repos, and for the redirect
-stubs tools/site.py writes. No network: the API is stubbed.
+stubs and service worker kill-switches tools/site.py writes. No network: the API is stubbed.
 
     python3 -m unittest discover -s tools -p 'test_*.py' -v
 """
@@ -13,6 +13,7 @@ import io
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("check", Path(__file__).resolve().parent / "check.py")
@@ -180,6 +181,64 @@ class Moved(unittest.TestCase):
         self.assertIn(f'<a href="{target}">', page)
         # The script has to run before the refresh fires, or the query and hash are lost.
         self.assertLess(page.index("/assets/moved.js"), page.index('http-equiv="refresh"'))
+
+
+class Workers(unittest.TestCase):
+    def test_worker_must_be_a_moved_path(self):
+        data = site({"calcul-flash": "CALCUL-FLASH"})
+        data["moved"]["workers"] = ["english-flash"]
+        with self.assertRaises(SystemExit):
+            builder.validate_moved(data)
+
+    def test_worker_listed_twice_fails(self):
+        data = site({"calcul-flash": "CALCUL-FLASH"})
+        data["moved"]["workers"] = ["calcul-flash", "calcul-flash"]
+        with self.assertRaises(SystemExit):
+            builder.validate_moved(data)
+
+    def test_generates_both_files_for_workers_only(self):
+        data = site({"calcul-flash": "CALCUL-FLASH", "old-panel": "CALCUL-FLASH"})
+        data["moved"]["workers"] = ["calcul-flash"]
+        with contextlib.ExitStack() as stack:
+            root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            stack.enter_context(unittest.mock.patch.object(builder, "ROOT", root))
+            stack.enter_context(unittest.mock.patch.object(builder, "render_index", lambda d: ""))
+            stack.enter_context(unittest.mock.patch.object(builder, "render_sitemap", lambda d: ""))
+            names = {str(path.relative_to(root)) for path in builder.generated(data) if path.is_relative_to(root)}
+        self.assertIn("calcul-flash/sw.js", names)
+        self.assertIn("calcul-flash/version.json", names)
+        self.assertNotIn("old-panel/sw.js", names)
+
+    def test_kill_switch_is_same_origin_with_the_right_paths(self):
+        js = builder.render_worker("calcul-flash", "CALCUL-FLASH")
+        self.assertTrue(js.startswith(builder.WORKER_MARK))
+        self.assertIn("const FROM = '/calcul-flash';", js)
+        self.assertIn("const TO = '/CALCUL-FLASH';", js)
+        self.assertNotIn("__OLD__", js)
+        self.assertNotIn("__NEW__", js)
+        self.assertNotIn("http", js.split("'use strict';", 1)[1])
+        self.assertNotIn("addEventListener('fetch'", js)
+        self.assertIn("next.origin === self.location.origin", js)
+        # The clients are read before the registration goes away.
+        self.assertLess(js.index("matchAll"), js.index("unregister()"))
+
+    def test_version_never_equals_a_dated_app_version(self):
+        version = json.loads(builder.render_version())["version"]
+        self.assertNotRegex(version, r"^\d{4}\.\d{2}\.\d{2}")
+
+    def test_orphan_worker_files_are_reported(self):
+        data = site({"calcul-flash": "CALCUL-FLASH"})
+        data["moved"]["workers"] = []
+        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(builder, "ROOT", Path(tmp)):
+            folder = Path(tmp) / "gone-flash"
+            folder.mkdir()
+            (folder / "sw.js").write_text(builder.render_worker("gone-flash", "CALCUL-FLASH"), encoding="utf-8")
+            (folder / "version.json").write_text(builder.render_version(), encoding="utf-8")
+            hand = Path(tmp) / "real-app"
+            hand.mkdir()
+            (hand / "sw.js").write_text("// a real app's worker\n", encoding="utf-8")
+            orphans = {str(path.relative_to(tmp)) for path in builder.stale_stubs(data)}
+        self.assertEqual(orphans, {"gone-flash/sw.js", "gone-flash/version.json"})
 
 
 if __name__ == "__main__":
