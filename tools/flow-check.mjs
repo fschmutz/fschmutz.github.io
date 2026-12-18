@@ -417,6 +417,8 @@ console.log('keyboard — card link, then its Source link');
 console.log('moved — old paths forward to the renamed projects');
 {
   const moved = Object.entries(projects.moved?.paths ?? {});
+  // Retiring the last old path is allowed; there is then nothing to forward.
+  if (!moved.length) console.log('  skip  projects.json has no moved.paths');
   const context = await browser.newContext();
   const page = await context.newPage();
   // The renamed project lives in another repository, so nothing local answers
@@ -441,7 +443,6 @@ console.log('moved — old paths forward to the renamed projects');
   await page.goto(base + '/no-such-project/');
   if (new URL(page.url()).pathname === '/no-such-project/') pass('/no-such-project/ stays on 404.html');
   else fail(`/no-such-project/ was sent to ${page.url()}`);
-  if (!moved.length) fail('projects.json has no moved.paths; the self-check would prove nothing');
   await context.close();
 }
 

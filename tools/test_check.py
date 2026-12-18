@@ -11,6 +11,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -139,9 +140,7 @@ class Repos(unittest.TestCase):
         self.assertEqual(report.failures, [])
 
 
-builder_spec = importlib.util.spec_from_file_location("site_builder", Path(__file__).resolve().parent / "site.py")
-builder = importlib.util.module_from_spec(builder_spec)
-builder_spec.loader.exec_module(builder)
+builder = check.builder
 
 
 def site(paths: dict) -> dict:
@@ -161,8 +160,16 @@ class Moved(unittest.TestCase):
                 builder.validate_moved(site({old: new}))
 
     def test_never_overwrites_a_real_folder(self):
-        with self.assertRaises(SystemExit):
-            builder.validate_moved(site({"assets": "CALCUL-FLASH"}))
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "assets").mkdir()
+            with self.assertRaises(SystemExit):
+                builder.check_stub_folders(site({"assets": "CALCUL-FLASH"}), Path(root))
+
+    def test_rewrites_its_own_stub(self):
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "calcul-flash").mkdir()
+            (Path(root) / "calcul-flash" / "index.html").write_text(builder.STUB_MARK + "\nold", encoding="utf-8")
+            builder.check_stub_folders(site({"calcul-flash": "CALCUL-FLASH"}), Path(root))
 
     def test_stub_carries_the_target_three_ways(self):
         page = builder.render_stub(site({}), "calcul-flash", "CALCUL-FLASH")

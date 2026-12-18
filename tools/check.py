@@ -39,6 +39,11 @@ PAGES = ("index.html", "404.html")
 UA = "fschmutz.github.io link check (+https://github.com/fschmutz/fschmutz.github.io)"
 RATE_LIMITED = (403, 429, 503)
 
+# Loaded by path: tools/site.py would otherwise shadow the stdlib `site`.
+_spec = importlib.util.spec_from_file_location("site_builder", ROOT / "tools" / "site.py")
+builder = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(builder)
+
 
 class Report:
     def __init__(self) -> None:
@@ -88,11 +93,6 @@ def fetch(url: str, *, method: str = "GET", token: str | None = None, attempts: 
 
 def check_sync(report: Report) -> None:
     print("sync — generated files against projects.json")
-    # Loaded by path: tools/site.py would otherwise shadow the stdlib `site`.
-    spec = importlib.util.spec_from_file_location("site_builder", ROOT / "tools" / "site.py")
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
-
     data = builder.load()
     for path, wanted in builder.generated(data).items():
         name = path.relative_to(ROOT)
@@ -152,22 +152,21 @@ def check_repos(report: Report, token: str | None, data: dict | None = None, fet
                 f"Add it to projects.json, or add it to inclusion.omissions with a reason."
             )
 
-    for repo_name in sorted(listed | set(omitted)):
-        repo = by_name.get(repo_name)
-        if repo is None:
-            real = by_folded.get(repo_name.lower())
-            hint = f" — it is spelt {real} now; fix repo, url and source" if real else ""
-            report.fail(f"projects.json names {repo_name}, which is not a public repository of {owner}{hint}")
-        elif repo_name not in listed:
-            continue
-        elif repo["fork"]:
+    # Every name, card or omission, must be a repository spelt exactly so.
+    for repo_name in sorted((listed | set(omitted)) - set(by_name)):
+        real = by_folded.get(repo_name.lower())
+        hint = f" — it is spelt {real} now; fix repo, url and source" if real else ""
+        report.fail(f"projects.json names {repo_name}, which is not a public repository of {owner}{hint}")
+
+    for repo in (by_name[name] for name in sorted(listed & set(by_name))):
+        if repo["fork"]:
             report.fail(f"projects.json lists {repo['name']}, which is a fork — the inclusion rule excludes forks")
         elif repo["archived"]:
             report.warn(f"{repo['name']} is archived on GitHub but still has a card")
 
     # A project site takes precedence over this site's folder of the same
     # name, so a stub shadowed by a repository with Pages never answers.
-    for old in sorted(data.get("moved", {}).get("paths", {})):
+    for old in sorted(builder.moved(data)):
         repo = by_name.get(old)
         if repo and repo["has_pages"]:
             report.fail(f"moved.paths {old}: the repository {old} publishes Pages at /{old}/, so the stub is dead")
@@ -219,7 +218,7 @@ def check_fresh(report: Report, token: str | None, data: dict | None = None, fet
 # --------------------------------------------------------------------------- links
 
 
-def collect_links() -> tuple[set[str], set[tuple[str, str]]]:
+def collect_links(data: dict) -> tuple[set[str], set[tuple[str, str]]]:
     """Absolute URLs, and (page, relative reference) pairs."""
     absolute: set[str] = set()
     relative: set[tuple[str, str]] = set()
@@ -228,8 +227,7 @@ def collect_links() -> tuple[set[str], set[tuple[str, str]]]:
     linking = re.compile(r'(?:href|src)="([^"]+)"')
     meta = re.compile(r'(?:content|href)="(https?://[^"]+)"')
     # The redirect stubs count: their target is the page an old bookmark reaches.
-    moved = json.loads(DATA.read_text(encoding="utf-8")).get("moved", {}).get("paths", {})
-    for page in (*PAGES, *(f"{old}/index.html" for old in sorted(moved))):
+    for page in (*PAGES, *(f"{old}/index.html" for old in sorted(builder.moved(data)))):
         text = (ROOT / page).read_text(encoding="utf-8")
         absolute.update(meta.findall(text))
         for value in linking.findall(text):
@@ -244,7 +242,7 @@ def collect_links() -> tuple[set[str], set[tuple[str, str]]]:
 
 def check_links(report: Report) -> None:
     print("links — every destination answers 200")
-    absolute, relative = collect_links()
+    absolute, relative = collect_links(json.loads(DATA.read_text(encoding="utf-8")))
 
     for page, reference in sorted(relative):
         target = ROOT / reference.lstrip("/")
