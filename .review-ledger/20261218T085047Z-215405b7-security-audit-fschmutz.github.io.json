@@ -1,0 +1,36 @@
+{
+ "ts": "2026-12-18T08:50:47Z",
+ "skill": "security-audit",
+ "session": "215405b7-a60d-46d7-8c56-388ce8ff2087",
+ "verdict": "clean",
+ "findings_open": 0,
+ "report": "kill-switch sw.js: scope /<old>/ only (Pages sends no Service-Worker-Allowed, checked live), no fetch handler; target() run in node on 28 hostile URLs (//evil, backslash, encoded, javascript:, data:, blob:, sibling prefixes): every result same-origin under /<NEW>/; SEGMENT blocks template break-out; origin-wide cache wipe no worse than live apps' activate; flow server override map keeps traversal guard; npm audit 0. dcbdef1 changes sw.js comments only",
+ "reason": "",
+ "fallback": false,
+ "repos": [
+  {
+   "repo": "fschmutz.github.io",
+   "remote": "git@github.com:fschmutz/fschmutz.github.io.git",
+   "from": "4f225eaf114169ecea72cd24998cf7e76347dc52",
+   "to": "dcbdef1040e2f5a9a90b5915f55e520d664df237",
+   "commits": [
+    {
+     "sha": "13c9d836136f17ca3702d4dae71502bd0a739c30",
+     "patch_id": "b97f59ce826862afb5df23b7b5b44a5f66ed25c9"
+    },
+    {
+     "sha": "01b857e4125f2fdeb93f910fb0d5e3b0c3e088e1",
+     "patch_id": "255802aeb340699c5ded51d9c61678d5117fa8a1"
+    },
+    {
+     "sha": "d8037e5b4fca4ec77fe6127227fe6d70e328f55f",
+     "patch_id": "d337f1a8b13c22d3b95630e0d6f3d6a50fcc27d7"
+    },
+    {
+     "sha": "dcbdef1040e2f5a9a90b5915f55e520d664df237",
+     "patch_id": "a3978a7c6b063ded3faf155ae34cfd26ba1f6f5f"
+    }
+   ]
+  }
+ ]
+}
